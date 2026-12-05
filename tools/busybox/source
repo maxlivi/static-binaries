@@ -3,7 +3,7 @@
 # GPL-2.0-only.
 ENV=debian
 COMMIT=df6727337f33f3e8c31e1d81075f9ccb1f12e5ef
-VERSION=1.39.0-git-$(echo $COMMIT | cut -c1-9)
+VERSION=1.39.0-git-df6727337
 URL=https://github.com/vda-linux/busybox_mirror/archive/$COMMIT.tar.gz
 SHA256=4f74e676fe6d3f997d69388858f98999e1a0a2b46ef52367e76c72ae86a66ac5
 LICENSE_FILE=LICENSE

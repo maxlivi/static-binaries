@@ -1,0 +1,74 @@
+name: monthly update
+
+on:
+  schedule:
+    - cron: "0 6 1 * *" # 06:00 UTC on the 1st of every month
+  workflow_dispatch:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: look for new upstream versions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./update.sh | tee summary.md
+
+      - name: open a pull request, or release the current versions again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          month=$(date -u +%Y.%m)
+          if git diff --quiet; then
+            # nothing new upstream: rebuild anyway, to pick up fixes in the
+            # Alpine libraries (OpenSSL, musl) and in the Go toolchain
+            ci/release.sh "monthly rebuild, no new upstream versions"
+            exit 0
+          fi
+          branch=update-$month
+          git switch -c "$branch"
+          { echo "Monthly update $month"; echo; cat summary.md; } > msg.txt
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -a -F msg.txt
+          git push -q -f origin "$branch"
+          gh label create monthly-update --color 0e8a16 --force
+          gh pr create --head "$branch" --title "Monthly update $month" \
+              --body-file summary.md --label monthly-update ||
+            gh pr edit "$branch" --body-file summary.md
+          # a branch pushed with GITHUB_TOKEN starts no workflow: start it by hand
+          gh workflow run build.yml --ref "$branch"
+
+  release-after-merge:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged &&
+      contains(github.event.pull_request.labels.*.name, 'monthly-update')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/release.sh "${{ github.event.pull_request.title }}"

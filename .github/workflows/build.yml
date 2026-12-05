@@ -37,7 +37,7 @@ jobs:
           - { tool: busybox, arch: x86_64, runner: ubuntu-24.04, env: debian }
           - { tool: busybox, arch: aarch64, runner: ubuntu-24.04, env: debian }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: build in alpine
         if: matrix.env == 'alpine'
@@ -53,7 +53,7 @@ jobs:
         if: matrix.env == 'debian'
         run: ./build.sh ${{ matrix.tool }} ${{ matrix.arch }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.tool }}-${{ matrix.arch }}
           path: out/
@@ -68,7 +68,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
 
@@ -78,7 +78,7 @@ jobs:
           find artifacts -type f -exec cp -n {} release/ \;
           cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
 
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: release/*
 

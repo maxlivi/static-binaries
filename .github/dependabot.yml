@@ -1,0 +1,7 @@
+# keeps the pinned action SHAs up to date, one pull request a month
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

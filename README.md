@@ -72,6 +72,20 @@ busybox):
 ./build.sh busybox aarch64   # cross-built with the Bootlin toolchain
 ```
 
+## Updates
+
+On the 1st of every month `.github/workflows/update.yml` runs `update.sh`,
+which looks for new upstream releases. For each one it downloads the source,
+checks the signature where upstream signs releases (public keys in `keys/`),
+and records the new version and sha256 in `tools/<tool>/source`.
+
+- If something changed, it opens a pull request and runs the builds on it.
+  Merging the pull request tags the next `YYYY.MM` release automatically.
+- If nothing changed, it tags a release anyway: the rebuild picks up fixes in
+  the Alpine libraries (OpenSSL, musl) and in the Go toolchain.
+
+Actions are pinned to commit SHAs; Dependabot proposes their updates.
+
 ## License
 
 The build scripts are MIT licensed (see `LICENSE`). Each tool keeps its own
