@@ -1,0 +1,73 @@
+diff -urN a/internal/scanner/ip4/fdlimit_other.go b/internal/scanner/ip4/fdlimit_other.go
+--- a/internal/scanner/ip4/fdlimit_other.go	1970-01-01 00:00:00.000000000 +0000
++++ b/internal/scanner/ip4/fdlimit_other.go	2026-12-05 21:46:31.313733235 +0000
+@@ -0,0 +1,5 @@
++//go:build !unix
++
++package ip4
++
++func openFileLimit() int { return 0 }
+diff -urN a/internal/scanner/ip4/fdlimit_unix.go b/internal/scanner/ip4/fdlimit_unix.go
+--- a/internal/scanner/ip4/fdlimit_unix.go	1970-01-01 00:00:00.000000000 +0000
++++ b/internal/scanner/ip4/fdlimit_unix.go	2026-12-05 21:46:31.310399652 +0000
+@@ -0,0 +1,16 @@
++//go:build unix
++
++package ip4
++
++import "syscall"
++
++// openFileLimit returns the soft limit on open files, or 0 if unknown.
++// Go raises the soft limit to the hard one at startup, so this is the
++// most the process can have open at once.
++func openFileLimit() int {
++	var r syscall.Rlimit
++	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &r); err != nil {
++		return 0
++	}
++	return int(min(r.Cur, 1<<20))
++}
+diff -urN a/internal/scanner/ip4/neighbours.go b/internal/scanner/ip4/neighbours.go
+--- a/internal/scanner/ip4/neighbours.go	2026-12-05 21:46:22.543074652 +0000
++++ b/internal/scanner/ip4/neighbours.go	2026-12-05 21:46:31.350402656 +0000
+@@ -109,6 +109,8 @@
+ 
+ func dialAndRecord(ip string, port int, mu *sync.Mutex, results *[]portResult) {
+ 	addr := fmt.Sprintf("%s:%d", ip, port)
++	dialSlots <- struct{}{}
++	defer func() { <-dialSlots }()
+ 	var conn net.Conn
+ 	var err error
+ 	for attempt := 0; attempt < dialAttempts; attempt++ {
+diff -urN a/internal/scanner/ip4/targets.go b/internal/scanner/ip4/targets.go
+--- a/internal/scanner/ip4/targets.go	2026-05-10 19:24:46.000000000 +0000
++++ b/internal/scanner/ip4/targets.go	2026-12-05 21:46:31.350402656 +0000
+@@ -15,15 +15,24 @@
+ 	maxConcurrentHostScans = 24
+ )
+ 
++// dialSlots caps the sockets open at once across all host scans.
++var dialSlots = make(chan struct{}, maxWorkers)
++
+ func newMaxWorkers() int {
++	n := 12 * 1024
+ 	switch runtime.GOOS {
+ 	case "windows":
+-		return 6 * 1024
++		n = 6 * 1024
+ 	case "darwin":
+-		return 2 * 1024
+-	default:
+-		return 12 * 1024
++		n = 2 * 1024
++	}
++	// Stay below the open file limit: when socket() fails with EMFILE the
++	// port is silently reported as closed (with 4096 files and 12k workers,
++	// most of a full port scan was lost).
++	if lim := openFileLimit(); lim > 0 {
++		n = min(n, max(32, lim-256))
+ 	}
++	return n
+ }
+ 
+ // neighborDiscovery emits hosts already visible in neighbor tables.
