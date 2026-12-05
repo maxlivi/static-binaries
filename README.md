@@ -13,6 +13,7 @@ every month.
 | [BusyBox](https://busybox.net/) | `busybox` | shell and 300+ core utilities, plus `ecryptfs_mount` and `fscrypt_key` | GPL-2.0 |
 | [GNU ddrescue](https://www.gnu.org/software/ddrescue/) | `ddrescue`, `ddrescuelog` | copy data off a failing disk | GPL-2.0-or-later |
 | [Ncat](https://nmap.org/ncat/) | `ncat` | netcat with TLS, proxies and vsock | NPSL 0.95 |
+| [nibble](https://github.com/backendsystems/nibble) | `nibble` | what is on this LAN: hosts, vendors, open ports; keyboard UI or JSON | MIT |
 
 ## Download
 
@@ -45,6 +46,8 @@ gh attestation verify ncat-x86_64 --repo maxlivi/static-binaries
   read utmp/wtmp. It carries two extra applets, `ecryptfs_mount` and
   `fscrypt_key`. The `tc` applet is disabled. Run it as `busybox-x86_64 <applet>`,
   or link applet names to it.
+- **nibble** waits longer for slow (WiFi) hosts and uses readable colours on
+  dark terminals; see `tools/nibble/patches`.
 - **ncat** is built on its own from the Nmap source, without nmap or nping.
   vsock support is upstream (`ncat --vsock`).
 - Other tools are built against musl on Alpine Linux.

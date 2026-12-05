@@ -1,0 +1,44 @@
+diff --git a/internal/scanner/ip4/neighbours.go b/internal/scanner/ip4/neighbours.go
+index 4c39707..0e7dcbe 100644
+--- a/internal/scanner/ip4/neighbours.go
++++ b/internal/scanner/ip4/neighbours.go
+@@ -1,6 +1,7 @@
+ package ip4
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"net"
+ 	"runtime"
+@@ -13,7 +14,8 @@ import (
+ )
+ 
+ const (
+-	dialTimeout = 150 * time.Millisecond
++	dialTimeout  = 500 * time.Millisecond
++	dialAttempts = 2 // retry once on timeout: WiFi clients in power save can be slow
+ )
+ 
+ var dialExtra = func() time.Duration {
+@@ -106,7 +108,20 @@ func scanOpenPorts(ip string, ports []int) []portResult {
+ }
+ 
+ func dialAndRecord(ip string, port int, mu *sync.Mutex, results *[]portResult) {
+-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", ip, port), dialTimeout+dialExtra)
++	addr := fmt.Sprintf("%s:%d", ip, port)
++	var conn net.Conn
++	var err error
++	for attempt := 0; attempt < dialAttempts; attempt++ {
++		conn, err = net.DialTimeout("tcp", addr, dialTimeout+dialExtra)
++		if err == nil {
++			break
++		}
++		// only a timeout is worth retrying; refused/unreachable is final
++		var ne net.Error
++		if !errors.As(err, &ne) || !ne.Timeout() {
++			return
++		}
++	}
+ 	if err != nil {
+ 		return
+ 	}
