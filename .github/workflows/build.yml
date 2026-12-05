@@ -25,6 +25,14 @@ jobs:
           - { tool: ncat, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
           - { tool: nibble, arch: x86_64, runner: ubuntu-24.04, env: alpine }
           - { tool: nibble, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          - { tool: tcpdump, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: tcpdump, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          - { tool: socat, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: socat, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          - { tool: strace, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: strace, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          - { tool: e2fsprogs, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: e2fsprogs, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
           # busybox uses the Bootlin uClibc-ng cross toolchains (x86_64 hosts only)
           - { tool: busybox, arch: x86_64, runner: ubuntu-24.04, env: debian }
           - { tool: busybox, arch: aarch64, runner: ubuntu-24.04, env: debian }
@@ -36,7 +44,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/w" -w /w alpine:3.25 sh -euc '
             apk add -q build-base linux-headers binutils coreutils curl \
-              bzip2 xz lzip openssl-dev openssl-libs-static go
+              bzip2 xz lzip openssl-dev openssl-libs-static go \
+              flex bison perl pkgconf
             ./build.sh ${{ matrix.tool }} ${{ matrix.arch }}'
           sudo chown -R "$(id -u):$(id -g)" out
 

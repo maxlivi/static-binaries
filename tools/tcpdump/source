@@ -1,0 +1,11 @@
+# tcpdump with its own static libpcap. BSD-3-Clause.
+# Signatures checked on update: The Tcpdump Group package signing key
+#   1F16 6A57 42AB B9E0 249A  8D30 E089 DEF1 D9C1 5D0D
+ENV=alpine
+VERSION=4.99.7
+URL=https://www.tcpdump.org/release/tcpdump-$VERSION.tar.xz
+SHA256=39675dfa06fb0e99be8da5d4a1784acbaab58ae0870231d956ff7870cb99eec1
+PCAP_VERSION=1.11.1
+PCAP_URL=https://www.tcpdump.org/release/libpcap-$PCAP_VERSION.tar.xz
+PCAP_SHA256=ac3b1ee6c6b3a52f77d530b4b54d08f8adcb9929c2c47ac5bfd3db70e73df6da
+LICENSE_FILE=LICENSE

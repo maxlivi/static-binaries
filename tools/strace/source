@@ -1,0 +1,8 @@
+# strace. LGPL-2.1-or-later.
+# Downloaded over https from the official GitHub release; the signing key
+# (4E9F E852 2F16 0EC2) is not on the public keyservers.
+ENV=alpine
+VERSION=7.3
+URL=https://github.com/strace/strace/releases/download/v$VERSION/strace-$VERSION.tar.xz
+SHA256=529634c40910895a9a1f3c5c1e65da2ca9ed72fb158dfc4bcc89efdf05e39b72
+LICENSE_FILE=COPYING

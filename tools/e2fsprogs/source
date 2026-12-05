@@ -1,0 +1,8 @@
+# e2fsprogs: tools for ext2/ext3/ext4. GPL-2.0 (libraries LGPL/BSD, see NOTICE).
+# Signature checked on update: Theodore Ts'o
+#   3AB0 57B7 E78D 945C 8C55  91FB D36F 769B C118 04F0 (on the uncompressed tar)
+ENV=alpine
+VERSION=1.47.4
+URL=https://www.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v$VERSION/e2fsprogs-$VERSION.tar.xz
+SHA256=fd5bf388cbdbe006a3d3b318d983b2948382440acc85a87f1e7d108653e8db0b
+LICENSE_FILE=NOTICE

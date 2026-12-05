@@ -14,6 +14,10 @@ every month.
 | [GNU ddrescue](https://www.gnu.org/software/ddrescue/) | `ddrescue`, `ddrescuelog` | copy data off a failing disk | GPL-2.0-or-later |
 | [Ncat](https://nmap.org/ncat/) | `ncat` | netcat with TLS, proxies and vsock | NPSL 0.95 |
 | [nibble](https://github.com/backendsystems/nibble) | `nibble` | what is on this LAN: hosts, vendors, open ports; keyboard UI or JSON | MIT |
+| [tcpdump](https://www.tcpdump.org/) | `tcpdump` | capture and decode network traffic (with its own libpcap) | BSD-3-Clause |
+| [socat](http://www.dest-unreach.org/socat/) | `socat` | relay anything to anything: TCP, UDP, TLS, UNIX, vsock, serial | GPL-2.0 |
+| [strace](https://strace.io/) | `strace` | trace system calls and signals of a process | LGPL-2.1-or-later |
+| [e2fsprogs](https://e2fsprogs.sourceforge.net/) | `e2fsck`, `mke2fs`, `tune2fs`, `resize2fs`, `dumpe2fs`, `debugfs` | check, repair, create and inspect ext2/3/4 | GPL-2.0 |
 
 ## Download
 
