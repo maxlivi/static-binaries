@@ -1,0 +1,9 @@
+# Ncat from the Nmap source tree, built on its own (no nmap, nping, zenmap).
+# License: Nmap Public Source License (NPSL) 0.95, see LICENSE in the source.
+# Signature checked on update: Nmap Project Signing Key
+#   436D 66AB 9A79 8425 FDA0  E3F8 01AF 9F03 6B93 55D0
+ENV=alpine
+VERSION=7.993
+URL=https://nmap.org/dist/nmap-$VERSION.tar.bz2
+SHA256=270e55f04915bfcecb5db8feb959d4c5ba86a48c094520a4f1c07571e1c79c59
+LICENSE_FILE=LICENSE

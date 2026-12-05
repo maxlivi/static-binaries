@@ -1,0 +1,14 @@
+# BusyBox, git master plus two applets: ecryptfs_mount and fscrypt_key.
+# Built with uClibc-ng (not musl) so that who/last read utmp/wtmp for real.
+# GPL-2.0-only.
+ENV=debian
+COMMIT=df6727337f33f3e8c31e1d81075f9ccb1f12e5ef
+VERSION=1.39.0-git-$(echo $COMMIT | cut -c1-9)
+URL=https://github.com/vda-linux/busybox_mirror/archive/$COMMIT.tar.gz
+SHA256=4f74e676fe6d3f997d69388858f98999e1a0a2b46ef52367e76c72ae86a66ac5
+LICENSE_FILE=LICENSE
+
+# Bootlin uClibc-ng toolchains (x86_64-hosted, glibc)
+TC_RELEASE=bleeding-edge-2026.08-1
+TC_SHA256_x86_64=f6e0732ee463d48108ba4c635732cd80b003a1feef8b97d6f8d94071f2d1eebc
+TC_SHA256_aarch64=1a55bea1fb315a1898911be21f30e788b5eca74a05a915fdbd4053e63be65f3c

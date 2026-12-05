@@ -1,0 +1,7 @@
+# GNU ddrescue - data recovery tool. GPL-2.0-or-later.
+# Signature checked on update: gpgv --keyring gnu-keyring.gpg (Antonio Diaz Diaz)
+ENV=alpine
+VERSION=1.30
+URL=https://ftp.gnu.org/gnu/ddrescue/ddrescue-$VERSION.tar.lz
+SHA256=2264622d309d6c87a1cfc19148292b8859a688e9bc02d4702f5cd4f288745542
+LICENSE_FILE=COPYING

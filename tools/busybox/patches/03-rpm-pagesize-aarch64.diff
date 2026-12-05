@@ -1,0 +1,25 @@
+rpm: drop INIT_PAGESIZE of the removed G.pagesize member
+
+The pagesize member of struct globals is commented out, but rpm_main()
+and rpm2cpio_main() still initialise it. On arches with a fixed page
+size INIT_PAGESIZE() expands to nothing, so only builds for arches with
+a variable page size (aarch64, ...) fail. The value is no longer used.
+
+--- a/archival/rpm.c	2026-11-26 09:44:52.000000000 +0100
++++ b/archival/rpm.c	2026-12-05 16:11:28.319228607 +0100
+@@ -412,7 +412,6 @@
+ 	int opt, func = 0;
+ 
+ 	INIT_G();
+-	INIT_PAGESIZE(G.pagesize);
+ 
+ 	while ((opt = getopt(argc, argv, "iqpldc")) != -1) {
+ 		switch (opt) {
+@@ -579,7 +578,6 @@
+ 	int rpm_fd;
+ 
+ 	INIT_G();
+-	INIT_PAGESIZE(G.pagesize);
+ 
+ 	rpm_fd = rpm_gettags(argv[1]);
+ 

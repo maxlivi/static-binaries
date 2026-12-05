@@ -1,0 +1,80 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["20[0-9][0-9].[0-9][0-9]*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.tool }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # alpine/musl tools build natively on each architecture
+          - { tool: ddrescue, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: ddrescue, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          - { tool: ncat, arch: x86_64, runner: ubuntu-24.04, env: alpine }
+          - { tool: ncat, arch: aarch64, runner: ubuntu-24.04-arm, env: alpine }
+          # busybox uses the Bootlin uClibc-ng cross toolchains (x86_64 hosts only)
+          - { tool: busybox, arch: x86_64, runner: ubuntu-24.04, env: debian }
+          - { tool: busybox, arch: aarch64, runner: ubuntu-24.04, env: debian }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build in alpine
+        if: matrix.env == 'alpine'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w alpine:3.25 sh -euc '
+            apk add -q build-base linux-headers binutils coreutils curl \
+              bzip2 xz lzip openssl-dev openssl-libs-static
+            ./build.sh ${{ matrix.tool }} ${{ matrix.arch }}'
+          sudo chown -R "$(id -u):$(id -g)" out
+
+      - name: build on the runner
+        if: matrix.env == 'debian'
+        run: ./build.sh ${{ matrix.tool }} ${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tool }}-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: collect files
+        run: |
+          mkdir release
+          find artifacts -type f -exec cp -n {} release/ \;
+          cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/*
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes "Static binaries for x86_64 and aarch64. Check with: sha256sum -c SHA256SUMS --ignore-missing, or: gh attestation verify <file> --repo $GITHUB_REPOSITORY"

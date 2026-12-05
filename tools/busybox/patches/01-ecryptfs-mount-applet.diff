@@ -1,0 +1,244 @@
+--- /dev/null
++++ b/util-linux/ecryptfs_mount.c
+@@ -0,0 +1,241 @@
++/* vi: set sw=4 ts=4: */
++/*
++ * ecryptfs_mount - mount an eCryptfs directory with passphrase-only
++ * authentication, without ecryptfs-utils or libgcrypt.
++ *
++ * Copyright (C) 2026 Massimo Bollati
++ *
++ * Licensed under GPLv2, see file LICENSE in this source tree.
++ *
++ * Reuses libbb's SHA-512 (sha512_begin/sha512_hash/sha512_end,
++ * libbb/hash_md5_sha.c), so it adds only about 4 kb to the binary.
++ *
++ * eCryptfs userspace does NOT encrypt: AES is done by the kernel. Here we
++ * only need to:
++ *   1) derive the FEKEK from the passphrase (SHA-512 iterated 65536 times);
++ *   2) insert the auth token into the user keyring (add_key);
++ *   3) mount(2) with type "ecryptfs" passing the signature.
++ *
++ * Install: copy this file to util-linux/ in the BusyBox tree, then
++ *   make menuconfig  ->  Linux System Utilities -> ecryptfs_mount
++ *   make
++ *
++ * Runtime requirements: root, ecryptfs module loaded (modprobe ecryptfs).
++ * Usage:  ECRYPTFS_PASSPHRASE='...' busybox ecryptfs_mount [-r] LOWER MNT
++ *         printf '%s' 'pass' | busybox ecryptfs_mount LOWER MNT
++ */
++
++//config:config ECRYPTFS_MOUNT
++//config:	bool "ecryptfs_mount (4 kb)"
++//config:	default n
++//config:	help
++//config:	Mount an eCryptfs directory using passphrase-only authentication:
++//config:	derive the FEKEK (iterated SHA-512), insert the auth token into the
++//config:	keyring (add_key) and call mount(2) with type "ecryptfs". Requires the
++//config:	ecryptfs module loaded in the kernel. Reuses libbb's SHA-512.
++
++//applet:IF_ECRYPTFS_MOUNT(APPLET(ecryptfs_mount, BB_DIR_SBIN, BB_SUID_DROP))
++
++//kbuild:lib-$(CONFIG_ECRYPTFS_MOUNT) += ecryptfs_mount.o
++
++//usage:#define ecryptfs_mount_trivial_usage
++//usage:       "[-r] LOWER MNT"
++//usage:#define ecryptfs_mount_full_usage "\n\n"
++//usage:       "Mount eCryptfs directory LOWER onto MNT (passphrase-only).\n"
++//usage:       "Passphrase from $ECRYPTFS_PASSPHRASE, prompted if interactive, else stdin.\n"
++//usage:     "\n	-r	Read-only"
++
++#include "libbb.h"
++#include <sys/syscall.h>
++#include <sys/mount.h>
++
++/* One-shot SHA-512 via libbb */
++static void ec_sha512(const void *msg, size_t len, uint8_t out[64])
++{
++    sha512_ctx_t ctx;
++    sha512_begin(&ctx);
++    sha512_hash(&ctx, msg, len);
++    sha512_end(&ctx, out);
++}
++
++/* ---- eCryptfs: constants and structures (from fs/ecryptfs/ecryptfs_kernel.h) -- */
++
++#define ECRYPTFS_MAX_KEY_BYTES                  64
++#define ECRYPTFS_MAX_ENCRYPTED_KEY_BYTES        512
++#define ECRYPTFS_SALT_SIZE                      8
++#define ECRYPTFS_PASSWORD_SIG_SIZE              16
++#define ECRYPTFS_SIG_SIZE                       8
++#define ECRYPTFS_DEFAULT_KEY_BYTES              16
++#define ECRYPTFS_DEFAULT_NUM_HASH_ITERATIONS    65536
++#define ECRYPTFS_MAX_PKI_NAME_SIZE              16
++#define ECRYPTFS_VERSION_MAJOR                  0
++#define ECRYPTFS_VERSION_MINOR                  4
++#define ECRYPTFS_PASSWORD                       0
++#define ECRYPTFS_SESSION_KEY_ENCRYPTION_KEY_SET 0x02
++#define PGP_DIGEST_ALGO_SHA512                  10
++
++struct ecryptfs_session_key {
++    uint32_t flags;
++    uint32_t encrypted_key_size;
++    uint32_t decrypted_key_size;
++    uint8_t  encrypted_key[ECRYPTFS_MAX_ENCRYPTED_KEY_BYTES];
++    uint8_t  decrypted_key[ECRYPTFS_MAX_KEY_BYTES];
++} __attribute__((packed));
++
++struct ecryptfs_password {
++    uint32_t password_bytes;
++    int32_t  hash_algo;
++    uint32_t hash_iterations;
++    uint32_t session_key_encryption_key_bytes;
++    uint32_t flags;
++    uint8_t  session_key_encryption_key[ECRYPTFS_MAX_KEY_BYTES];
++    uint8_t  signature[ECRYPTFS_PASSWORD_SIG_SIZE + 1];
++    uint8_t  salt[ECRYPTFS_SALT_SIZE];
++} __attribute__((packed));
++
++struct ecryptfs_private_key {
++    uint32_t key_size;
++    uint32_t data_len;
++    uint8_t  signature[ECRYPTFS_PASSWORD_SIG_SIZE + 1];
++    char     pki_type[ECRYPTFS_MAX_PKI_NAME_SIZE + 1];
++    uint8_t  data[];
++} __attribute__((packed));
++
++struct ecryptfs_auth_tok {
++    uint16_t version;
++    uint16_t token_type;
++    uint32_t flags;
++    struct ecryptfs_session_key session_key;
++    uint8_t  reserved[32];
++    union {
++        struct ecryptfs_password    password;
++        struct ecryptfs_private_key private_key;
++    } token;
++} __attribute__((packed));
++
++/* eCryptfs default salt (ECRYPTFS_DEFAULT_SALT) */
++static const uint8_t DEFAULT_SALT[ECRYPTFS_SALT_SIZE] =
++    { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77 };
++
++/* ---- keyring: KEY_SPEC and add_key via syscall ----------------------- */
++
++/* Same keyring used by ecryptfs-add-passphrase: the kernel finds it via
++ * request_key() at mount time. The "user keyring" (@u,-4) is not always in
++ * the search path, whereas the "user session keyring" (@us,-5) is. */
++#define KEY_SPEC_USER_SESSION_KEYRING (-5)
++
++static int32_t add_key_raw(const char *type, const char *desc,
++                           const void *payload, size_t plen, int32_t ring)
++{
++    return (int32_t)syscall(SYS_add_key, type, desc, payload, plen, ring);
++}
++
++/* ---- passphrase -> FEKEK + signature derivation ---------------------- */
++
++static void derive(const char *pass, const uint8_t salt[ECRYPTFS_SALT_SIZE],
++                   uint8_t fekek[ECRYPTFS_MAX_KEY_BYTES],
++                   char sig_hex[ECRYPTFS_PASSWORD_SIG_SIZE + 1])
++{
++    static const char hx[] = "0123456789abcdef";
++    uint8_t buf[ECRYPTFS_SALT_SIZE + ECRYPTFS_MAX_KEY_BYTES];
++    uint8_t tmp[64], sigraw[64];
++    size_t plen = strlen(pass);
++    int i;
++
++    /* iteration 1: SHA512(salt || passphrase) */
++    memcpy(buf, salt, ECRYPTFS_SALT_SIZE);
++    memcpy(buf + ECRYPTFS_SALT_SIZE, pass, plen);
++    ec_sha512(buf, ECRYPTFS_SALT_SIZE + plen, fekek);
++
++    /* iterations 2..65536: SHA512 of the previous digest */
++    for (i = 1; i < ECRYPTFS_DEFAULT_NUM_HASH_ITERATIONS; i++) {
++        ec_sha512(fekek, 64, tmp);
++        memcpy(fekek, tmp, 64);
++    }
++
++    /* signature = hex( SHA512(fekek[0:16])[0:8] ) */
++    ec_sha512(fekek, ECRYPTFS_DEFAULT_KEY_BYTES, sigraw);
++    for (i = 0; i < ECRYPTFS_SIG_SIZE; i++) {
++        sig_hex[i*2]   = hx[sigraw[i] >> 4];
++        sig_hex[i*2+1] = hx[sigraw[i] & 0x0f];
++    }
++    sig_hex[ECRYPTFS_PASSWORD_SIG_SIZE] = '\0';
++}
++
++/* ---- applet main ----------------------------------------------------- */
++
++static char *read_passphrase(char *buf, size_t n)
++{
++    char *env = getenv("ECRYPTFS_PASSPHRASE");
++    size_t len;
++    if (env) { strncpy(buf, env, n - 1); buf[n-1] = '\0'; return buf; }
++    if (isatty(STDIN_FILENO)) {
++        /* interactive: show a prompt, read with echo off */
++        char *s = bb_ask_noecho_stdin("Passphrase: ");
++        if (!s) return NULL;
++        strncpy(buf, s, n - 1); buf[n-1] = '\0';
++        free(s);
++        return buf;
++    }
++    /* non-interactive (pipe/redirect): read one line, no prompt */
++    if (!fgets(buf, (int)n, stdin)) return NULL;
++    len = strlen(buf);
++    while (len && (buf[len-1] == '\n' || buf[len-1] == '\r')) buf[--len] = '\0';
++    return buf;
++}
++
++int ecryptfs_mount_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
++int ecryptfs_mount_main(int argc, char **argv)
++{
++    struct ecryptfs_auth_tok at;
++    struct ecryptfs_password *p = &at.token.password;
++    char pass[ECRYPTFS_MAX_KEY_BYTES + 1];
++    char opts[256];
++    int32_t k;
++    unsigned long mflags = 0;
++    const char *lower, *mnt;
++    int ai = 1;
++
++    if (ai < argc && strcmp(argv[ai], "-r") == 0) {
++        mflags = MS_RDONLY;
++        ai++;
++    }
++
++    if (argc - ai != 2)
++        bb_show_usage();
++
++    lower = argv[ai];
++    mnt   = argv[ai + 1];
++
++    if (!read_passphrase(pass, sizeof pass))
++        bb_error_msg_and_die("no passphrase");
++    if (pass[0] == '\0')
++        bb_error_msg_and_die("empty passphrase");
++
++    memset(&at, 0, sizeof at);
++    /* the kernel validates the version field: major=0, minor=4 -> 0x0004 */
++    at.version = ((ECRYPTFS_VERSION_MAJOR << 8) & 0xFF00)
++               | (ECRYPTFS_VERSION_MINOR & 0x00FF);
++    at.token_type = ECRYPTFS_PASSWORD;
++    derive(pass, DEFAULT_SALT, p->session_key_encryption_key, (char *)p->signature);
++    p->session_key_encryption_key_bytes = ECRYPTFS_DEFAULT_KEY_BYTES;
++    p->flags        = ECRYPTFS_SESSION_KEY_ENCRYPTION_KEY_SET;
++    p->hash_algo    = PGP_DIGEST_ALGO_SHA512;
++    p->hash_iterations = ECRYPTFS_DEFAULT_NUM_HASH_ITERATIONS;
++    memcpy(p->salt, DEFAULT_SALT, ECRYPTFS_SALT_SIZE);
++
++    /* the keyring entry has description = signature, type "user" */
++    k = add_key_raw("user", (char *)p->signature, &at, sizeof at,
++                    KEY_SPEC_USER_SESSION_KEYRING);
++    if (k == -1)
++        bb_perror_msg_and_die("add_key");
++
++    snprintf(opts, sizeof opts,
++        "ecryptfs_sig=%s,ecryptfs_cipher=aes,ecryptfs_key_bytes=%d,ecryptfs_unlink_sigs",
++        p->signature, ECRYPTFS_DEFAULT_KEY_BYTES);
++
++    if (mount(lower, mnt, "ecryptfs", mflags, opts) != 0)
++        bb_perror_msg_and_die("mount(ecryptfs)");
++
++    return EXIT_SUCCESS;
++}
